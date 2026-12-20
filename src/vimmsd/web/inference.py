@@ -173,10 +173,11 @@ class InferenceEngine:
     """Giữ tối đa `max_loaded` model trong bộ nhớ (LRU). Mỗi lúc chỉ suy luận một mẫu, tránh tràn VRAM và tránh hai
     request cùng đổi prior_shift của một model."""
 
-    def __init__(self, store, registry, base_paths, device=None, max_loaded=2):
+    def __init__(self, store, registry, base_paths, device=None, max_loaded=2, encoder_paths=None):
         self.store = store
         self.registry = registry
         self.base_paths = dict(base_paths)
+        self.encoder_paths = dict(encoder_paths or {})  # tên encoder trên Hub -> thư mục local (vd PhoBERT đã đổi sang safetensors)
         self.device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
         self.max_loaded = max(1, max_loaded)
         self._models = OrderedDict()
@@ -188,6 +189,10 @@ class InferenceEngine:
         """config.json của run, với đường dẫn của máy đang chạy web (run có thể đã train trên Kaggle)."""
         raw = json.loads((Path(run_dir) / "config.json").read_text(encoding="utf-8"))
         raw["paths"] = self.base_paths
+        for key in ("text_encoder", "image_encoder"):
+            enc = (raw.get("model") or {}).get(key)
+            if enc and enc.get("name") in self.encoder_paths:
+                enc["name"] = self.encoder_paths[enc["name"]]
         data = raw["data"]
         (data.get("text") or {})["cache_dir"] = None
         if data.get("image_text"):
