@@ -18,7 +18,24 @@
 
 ## 1. Câu hỏi nghiên cứu và kết quả chính
 
-### RQ1: Ảnh bổ sung được thông tin gì cho mô hình và giúp cải thiện những lớp nào?
+### RQ1: Khi huấn luyện trong cùng một thiết lập, các mô hình đơn phương thức và các cách kết hợp ảnh với caption đạt hiệu quả như thế nào?
+
+Câu hỏi này chỉ so sánh sáu mô hình được chạy trong cùng một đợt của Phase 5: PhoBERT-base và CLIP ViT-B/32 đóng băng, CE không dùng class weight, cùng siêu tham số (lr head 1e-3, weight decay 0,01, batch 16, tối đa 20 epoch, patience 3) và ba seed. Các mô hình chạy với thiết lập khác không được đưa vào để bảo đảm sự so sánh công bằng.
+
+| Mô hình | Đầu vào | Macro-F1 (private test) | Accuracy | F1 `multi-sarcasm` |
+|---|---|---:|---:|---:|
+| Caption-only | Caption | 0,365 ± 0,006 | 0,741 | 0,809 |
+| Image-only | Ảnh | 0,370 ± 0,011 | 0,715 | 0,793 |
+| Concat + MLP | Caption + ảnh | 0,380 ± 0,033 | 0,736 | 0,809 |
+| Cross-attention Text → Image | Caption + ảnh | 0,372 ± 0,002 | 0,763 | 0,831 |
+| Cross-attention Image → Text | Caption + ảnh | 0,367 ± 0,012 | 0,745 | 0,813 |
+| **Cross-attention hai chiều** | Caption + ảnh | **0,380 ± 0,001** | **0,778** | **0,844** |
+
+- Hai mô hình đơn phương thức đạt kết quả gần nhau, cho thấy caption và ảnh đều mang một phần thông tin hữu ích.
+- Concat + MLP và cross-attention hai chiều cùng đạt Macro-F1 trung bình 0,380, chỉ cao hơn caption-only khoảng **0,015**. Tuy nhiên, concat dao động mạnh giữa các seed (± 0,033), trong khi cross-attention hai chiều gần như ổn định (± 0,001) và cao hơn caption-only ở cả ba seed.
+- Không mô hình nào nhận diện được lớp `text-sarcasm`, và F1 của lớp `image-sarcasm` luôn dưới 0,1. Vì vậy, kiến trúc kết hợp chưa phải là yếu tố chính giới hạn Macro-F1, và các RQ tiếp theo tập trung vào vai trò của ảnh cũng như vấn đề mất cân bằng lớp.
+
+### RQ2: Ảnh bổ sung được thông tin gì cho mô hình và giúp cải thiện những lớp nào?
 
 - Khi giữ nguyên caption và thay ảnh bằng một ảnh ngẫu nhiên, **15,9%** dự đoán của mô hình cross-attention thay đổi.
 - Trong thí nghiệm đối chứng giữa caption-only và cross-attention, khi cả hai mô hình cùng sử dụng Logit Adjustment (LA), việc bổ sung ảnh giúp tăng **0,015 Macro-F1**, với khoảng tin cậy (Confidence Interval – CI) 95% là **[−0,004; +0,032]**.
@@ -28,7 +45,7 @@ Thí nghiệm thay ảnh cho thấy dự đoán của mô hình có phụ thuộ
 
 Tham khảo: [Cross-attention](https://arxiv.org/abs/1706.03762), [Logit Adjustment](https://research.google/pubs/long-tail-learning-via-logit-adjustment/).
 
-### RQ2: Các phương pháp xử lý mất cân bằng dữ liệu giúp cải thiện Macro-F1 đến đâu?
+### RQ3: Các phương pháp xử lý mất cân bằng dữ liệu giúp cải thiện Macro-F1 đến đâu?
 
 - Khi giữ nguyên kiến trúc cross-attention và thay Cross-Entropy (CE) bằng LA, Macro-F1 tăng **0,014**, với CI 95% tính theo mẫu là **[+0,001; +0,028]**.
 - Kết quả cao nhất trên private test là **0,4288 Macro-F1** (seed 42, checkpoint epoch 6). Cấu hình này sử dụng PhoBERT-base và CLIP ViT-B/32 đóng băng, cross-attention hai chiều, LA với τ = 1 và hiệu chỉnh xác suất theo từng lớp trên validation.
@@ -36,7 +53,7 @@ Tham khảo: [Cross-attention](https://arxiv.org/abs/1706.03762), [Logit Adjustm
 
 Tham khảo: [Cross-Entropy](https://docs.pytorch.org/docs/stable/generated/torch.nn.CrossEntropyLoss.html), [PhoBERT](https://aclanthology.org/2020.findings-emnlp.92/), [CLIP (Contrastive Language–Image Pre-training)](https://proceedings.mlr.press/v139/radford21a.html), [ViT (Vision Transformer)](https://arxiv.org/abs/2010.11929).
 
-### RQ3: Vì sao lớp `text-sarcasm` vẫn khó nhận diện sau khi áp dụng các phương pháp cân bằng lớp?
+### RQ4: Vì sao lớp `text-sarcasm` vẫn khó nhận diện sau khi áp dụng các phương pháp cân bằng lớp?
 
 - Trong P14, Classifier Retraining (cRT) được dùng để kiểm tra liệu việc huấn luyện lại classification head trên các đặc trưng cố định có giúp nhận diện lớp hiếm tốt hơn không. Với mô hình CE, số dự đoán `text-sarcasm` tăng từ **24 lên 90** trên OOF (Out-of-Fold), nhưng cả trước và sau cRT đều không có dự đoán đúng nào trong số 77 mẫu thuộc lớp này (**0/77**).
 - Linear probe trên các đặc trưng học bằng CE và LA lần lượt đạt AP (Average Precision) **0,0088** và **0,0086**, khá gần với tỷ lệ xuất hiện của lớp `text-sarcasm` trong dữ liệu (**0,0071**).
@@ -166,7 +183,7 @@ Kết hợp đặc trưng từ PhoBERT và CLIP bằng cách nối hai feature v
 
 ### Phase 5 – Cross-Attention
 
-Thay vì chỉ nối đặc trưng của hai modality, cross-attention cho phép đặc trưng caption truy vấn thông tin từ ảnh hoặc ngược lại. Ba hướng cross-attention được so sánh với cùng loss function CE trong đợt thử kiến trúc:
+Thay vì chỉ nối đặc trưng của hai modality, cross-attention cho phép đặc trưng caption truy vấn thông tin từ ảnh hoặc ngược lại. Ba hướng cross-attention được so sánh với cùng loss function CE trong đợt thử kiến trúc. Cùng đợt này cũng chạy lại caption-only, image-only và concat với cùng thiết lập; kết quả đầy đủ của sáu mô hình được trình bày ở RQ1.
 
 | Hướng cross-attention | Macro-F1 trên private test (xấp xỉ) |
 |---|---:|
@@ -301,7 +318,21 @@ python -m pip install -e .
 
 ### Chuẩn bị dữ liệu
 
-1. Đặt các file JSON chứa thông tin mẫu và các thư mục ảnh vào thư mục dữ liệu của repo.
+1. Đặt các file JSON chứa thông tin mẫu và các thư mục ảnh vào thư mục dữ liệu của repo. Khi chạy trên máy cá nhân (biến môi trường `VIMMSD_ENV` không được đặt), code đọc dữ liệu từ `data/raw` và cache từ `data/processed` theo cấu trúc sau:
+
+```text
+data/raw/
+├── vimmsd-train.json, vimmsd-warmup.json
+├── vimmsd-public-test.json, vimmsd-public-test-ref.json
+├── vimmsd-private-test.json, vimmsd-private-test-ref.json
+├── training-images/train-images/
+├── public-test-images/dev-images/
+├── private-test-images/test-images/
+└── warmup-images/warmup-images/
+data/processed/
+└── text_preprocessed.json
+```
+
 2. Chỉnh tên file và đường dẫn tương ứng với môi trường chạy trong [configs/base.yaml](configs/base.yaml).
 3. Sử dụng [notebook kiểm tra dữ liệu](notebooks/00_dataset_check.ipynb) để xác nhận các file cần thiết trước khi huấn luyện hoặc đánh giá.
 
@@ -316,3 +347,18 @@ python scripts/analysis/p11/audit_kaggle_original.py
 ```
 
 Các thực nghiệm trên máy chủ cần dữ liệu và checkpoint tương ứng để chạy lại.
+
+### Chạy web demo trên máy cá nhân
+
+Web demo cho phép duyệt dữ liệu ViMMSD và cho từng mô hình đã huấn luyện dự đoán trực tiếp một mẫu. Mỗi run cần có `best.pt` và `config.json`; checkpoint không lưu trọng số của các encoder đóng băng, nên khi load mô hình cần tải thêm PhoBERT-base và CLIP ViT-B/32.
+
+1. Chuẩn bị dữ liệu trong `data/raw` như phần trên.
+2. PhoBERT-base trên Hugging Face là repo có giới hạn truy cập, vì vậy cần gửi yêu cầu truy cập trên trang [vinai/phobert-base](https://huggingface.co/vinai/phobert-base) rồi đăng nhập bằng `hf auth login`.
+3. File `pytorch_model.bin` của PhoBERT được lưu theo định dạng cũ nên transformers 5 không load được. Cần đổi sang `model.safetensors` và đặt cùng tokenizer, config vào `~/.cache/vimmsd/phobert-base`. Khi thư mục này tồn tại, web sẽ tự dùng nó thay cho bản trên Hub; nếu đặt ở nơi khác, truyền thêm `--encoder-path vinai/phobert-base=<thư_mục>`.
+4. Chạy web và mở http://localhost:7860:
+
+```bash
+python scripts/serve_web.py --runs-dir results/p11_kaggle_original
+```
+
+Có thể lặp lại `--runs-dir` để nạp run từ nhiều thư mục. Mặc định web ẩn private test; thêm `--allow-private` khi cần xem private test và điểm test của từng run.
