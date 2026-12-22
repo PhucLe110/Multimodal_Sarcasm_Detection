@@ -76,6 +76,7 @@ model:
   modality: concat    # text | image | concat | cross_attn
   text_encoder:
     name: vinai/phobert-base
+    tokenizer: auto      # auto (AutoTokenizer) | sentencepiece (ViSoBERT: file sentencepiece.bpe.model gốc, P15)
     freeze: false
     unfreeze_last_n: 0   # chỉ dùng khi freeze: true, mở lại N block cuối để fine-tune nhẹ (0 = đóng băng hết)
   image_encoder:
