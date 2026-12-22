@@ -1,0 +1,49 @@
+# P15 Stage B: P14 (cRT and probes on CE vs LA cross-attention features) with ViSoBERT as the text encoder.
+#   VIMMSD_ENV=server python scripts/run_experiments.py --plan configs/experiments/p15_visobert_folds.yaml --gpu-ids 0
+#   Kaggle: notebooks/15b_visobert_folds.ipynb (one fold per session), then notebooks/15c_visobert_analysis.ipynb
+# Everything equals configs/experiments/p14_ce_crt_folds.yaml (same folds, recipe, fixed 20-epoch budget, final-epoch
+# checkpoint, cRT settings, probes and bootstrap) EXCEPT the four overrides marked "P15 Stage B" below:
+#   uitnlp/visobert, tokenized with its original SentencePiece model (vimmsd/models/spm_tokenizer.py, identical to the
+#   Stage A extraction), captions without word segmentation (other normalization unchanged, as Stage A "visobert"),
+#   and a separate caption cache file. Private test unused (eval_test=false); public test only monitors.
+# Question: does a social-media text encoder make text-sarcasm separable in the LEARNED features (probe AP on z of
+# arms A/E, scored by cRT B/F), where P14 found AP 0.0086-0.0088 with PhoBERT (prevalence 0.0071)?
+name: p15_visobert_folds
+seeds: [42]
+overrides:
+  - train.epochs=20
+  - train.lr_head=5e-4
+  - train.weight_decay=0.05
+  - model.dropout=0.3
+  - train.early_stop_patience=0
+  - train.checkpoint_selection=last
+  - loss.mixup_alpha=0.0
+  - loss.tau=1.0
+  - loss.class_weight=null
+  - data.image_augment=false
+  - data.augment.file=null
+  - data.sampler=random
+  - eval.prior_correction=false
+  - train.select_metric=macro_f1
+  - train.select_exclude_labels=[]
+  - train.num_workers=0          # /dev/shm is 64 MB on the server; does not change results (Kaggle notebook overrides)
+  - data.split_seed=42
+  - train.eval_test=false
+  - data.fold.manifest=data/processed/empirical/splits/folds_k3_s42.json
+  - data.fold.val_source=public_test
+  - paths.server.output_dir=data/server/outputs/p15_visobert
+  - paths.kaggle.output_dir=/kaggle/working/p15_visobert
+  # P15 Stage B: the ONLY changes from P14 (text encoder, its tokenizer and its caption preprocessing)
+  - model.text_encoder.name=uitnlp/visobert
+  - model.text_encoder.tokenizer=sentencepiece
+  - data.text.word_segment=none
+  - data.text.cache_file=text_preprocessed_visobert.json   # separate cache: never overwrite PhoBERT's
+evaluate: [oof, val]
+refresh_report: false
+runs:
+  - {config: configs/fusion_cross_attn_frozen_logit_adjustment.yaml, name: A_f0, overrides: [data.fold.index=0, loss.name=logit_adjustment]}
+  - {config: configs/fusion_cross_attn_frozen_logit_adjustment.yaml, name: E_f0, overrides: [data.fold.index=0, loss.name=ce]}
+  - {config: configs/fusion_cross_attn_frozen_logit_adjustment.yaml, name: A_f1, overrides: [data.fold.index=1, loss.name=logit_adjustment]}
+  - {config: configs/fusion_cross_attn_frozen_logit_adjustment.yaml, name: E_f1, overrides: [data.fold.index=1, loss.name=ce]}
+  - {config: configs/fusion_cross_attn_frozen_logit_adjustment.yaml, name: A_f2, overrides: [data.fold.index=2, loss.name=logit_adjustment]}
+  - {config: configs/fusion_cross_attn_frozen_logit_adjustment.yaml, name: E_f2, overrides: [data.fold.index=2, loss.name=ce]}
